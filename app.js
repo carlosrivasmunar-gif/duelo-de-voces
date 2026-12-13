@@ -160,7 +160,7 @@ function startMicClient(code) {
   $('#sens').oninput = () => store.set('ddv-sens', $('#sens').value);
   // sensibilidad 1..10 -> umbral de volumen
   const gate = () => 0.06 * Math.pow(0.6, +$('#sens').value - 1);
-  let peer, conn, mic, wake, color = COLORS[0], ratingT;
+  let peer, conn, mic, wake, color = COLORS[0], ratingT, target = null, targetT = 0;
   const status = s => $('#micStatus').textContent = s;
 
   async function keepAwake() {
@@ -214,7 +214,7 @@ function startMicClient(code) {
     } else if (d.t === 's') {
       $('#micScore').textContent = d.s;
       $('#ring').classList.toggle('hit', !!d.h);
-      if (d.n != null) $('#noteHint').textContent = 'toca: ' + noteName(d.n);
+      target = d.n; targetT = performance.now();
     } else if (d.t === 'r') {
       $('#micRating').textContent = d.txt; clearTimeout(ratingT); ratingT = setTimeout(() => $('#micRating').textContent = '', 2500);
     } else if (d.t === 'go') {
@@ -234,6 +234,16 @@ function startMicClient(code) {
         $('#meterBar').style.width = Math.min(100, v * 600) + '%';
         $('#ring').classList.toggle('on', m > 0);
         $('#noteName').textContent = m > 0 ? noteName(m) : '–';
+        const tgt = target != null && performance.now() - targetT < 400 ? target : null;
+        const hint = $('#noteHint');
+        if (tgt == null) { hint.textContent = m > 0 ? '' : 'canta algo'; hint.className = ''; }
+        else if (m <= 0) { hint.textContent = 'toca: ' + noteName(tgt); hint.className = ''; }
+        else {
+          const df = fold(m - tgt);
+          if (Math.abs(df) <= 0.7) { hint.textContent = '✓ ¡ahí!'; hint.className = 'ok'; }
+          else if (df < 0) { hint.textContent = '▲ más agudo'; hint.className = 'up'; }
+          else { hint.textContent = '▼ más grave'; hint.className = 'down'; }
+        }
         if (conn && conn.open) { try { conn.send({ t: 'p', m: m > 0 ? Math.round(m * 100) / 100 : -1, v: Math.round(v * 1000) / 1000 }); } catch {} }
       }, gate);
     } catch (e) {
@@ -370,7 +380,8 @@ function startHost() {
   $('#lat').value = store.get('ddv-lat', '120');
   const latUpd = () => { $('#latV').textContent = $('#lat').value + ' ms'; store.set('ddv-lat', $('#lat').value); };
   $('#lat').oninput = latUpd; latUpd();
-  $('#diff').value = store.get('ddv-diff', '1'); $('#diff').onchange = () => store.set('ddv-diff', $('#diff').value);
+  $('#diff').value = store.get('ddv-diff2', '2'); if (!$('#diff').value) $('#diff').value = '2';
+  $('#diff').onchange = () => store.set('ddv-diff2', $('#diff').value);
 
   /* --- partida --- */
   let G = null; // estado de la partida
@@ -450,21 +461,29 @@ function startHost() {
     const t = G.pl.time() - G.lat - (G.song.off || 0);
     const dt = p.lastT == null ? 0 : Math.max(0, Math.min(0.1, t - p.lastT));
     p.lastT = t;
-    const { li, n } = noteAt(t);
-    let hit = false, disp = null;
+    // Crédito por una nota: 1 si está dentro de la tolerancia, 0,5 si se queda cerca
+    const credit = nt => {
+      if (!nt || nt.kind === 'f' || m <= 0) return 0;
+      if (nt.kind === 'r') return 1;
+      const a = Math.abs(fold(m - nt.midi));
+      return a <= G.tol ? 1 : a <= G.tol + 1 ? 0.5 : 0;
+    };
+    let { li, n } = noteAt(t);
+    let c = credit(n);
+    // Margen de tiempo: si entras un poco antes o después de la nota, también cuenta
+    if (c < 1 && m > 0) for (const dtt of [-0.15, 0.15]) {
+      const o = noteAt(t + dtt), oc = credit(o.n);
+      if (oc > c) { c = oc; n = o.n; li = o.li; }
+    }
+    const hit = c > 0;
+    let disp = null;
     const line = G.song.lines[Math.min(li, G.song.lines.length - 1)];
     if (m > 0) {
-      if (n) {
-        const d = fold(m - n.midi);
-        disp = n.midi + d;
-        hit = n.kind === 'r' || (n.kind === 'n' && Math.abs(d) <= G.tol);
-        if (n.kind === 'f') hit = false;
-      } else if (line) {
-        const c = (line.lo + line.hi) / 2; disp = c + fold(m - c);
-      }
+      if (n) disp = n.midi + fold(m - n.midi);
+      else if (line) { const ce = (line.lo + line.hi) / 2; disp = ce + fold(m - ce); }
     }
     if (hit && dt > 0) {
-      const w = n.gold ? 2 : 1;
+      const w = (n.gold ? 2 : 1) * c;
       p.notesPts = Math.min(9000, p.notesPts + 9000 * dt * w / G.song.W);
       p.lineW[li] += dt * w;
       let f = p.fills.get(n); if (!f) { f = []; p.fills.set(n, f); }

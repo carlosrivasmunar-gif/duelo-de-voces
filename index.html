@@ -7,7 +7,7 @@
 <title>Duelo de voces</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -49,7 +49,7 @@
       <h2>3 · Ajustes</h2>
       <div class="settings">
         <label>Dificultad
-          <select id="diff"><option value="2">Fácil</option><option value="1" selected>Normal</option><option value="0.5">Difícil</option></select>
+          <select id="diff"><option value="3">Muy fácil</option><option value="2" selected>Fácil</option><option value="1.25">Normal</option><option value="0.6">Difícil</option></select>
         </label>
         <label>Melodía guía (demos)
           <select id="guide"><option value="1" selected>Sí</option><option value="0">No</option></select>
@@ -103,7 +103,7 @@
     <label>Tu nombre<input id="nameIn" maxlength="14" autocomplete="off" placeholder="Tu nombre"></label>
     <button id="micGo" class="big">🎤 Activar micro y conectar</button>
     <p class="small">El navegador te pedirá permiso para usar el micrófono. Mantén la pantalla encendida mientras cantas.</p>
-    <p class="small">Versión 5</p>
+    <p class="small">Versión 6</p>
   </div>
   <div id="micLive" hidden>
     <div id="ring"><div id="noteName">–</div><div id="noteHint">canta algo</div></div>
@@ -114,15 +114,15 @@
       <input id="sens" type="range" min="1" max="10" value="6">
     </label>
     <p class="small">Si suma puntos sin cantar, baja la sensibilidad o el volumen de la tele.</p>
-    <p class="small">Versión 5</p>
+    <p class="small">Versión 6</p>
   </div>
 </section>
 
 <div id="toast" hidden></div>
 
-<script src="vendor/peerjs.min.js?v=5"></script>
-<script src="vendor/qrcode.js?v=5"></script>
-<script src="songs.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="vendor/peerjs.min.js?v=6"></script>
+<script src="vendor/qrcode.js?v=6"></script>
+<script src="songs.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
