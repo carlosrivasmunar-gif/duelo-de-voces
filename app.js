@@ -354,10 +354,51 @@ function startHost() {
   /* --- canciones --- */
   const demos = window.DEMO_SONGS.map(buildDemo);
   let custom = [];
+  /* Canciones propias guardadas en el navegador de este equipo (IndexedDB) */
+  const db = (() => {
+    let p;
+    const open = () => p || (p = new Promise((ok, ko) => {
+      const r = indexedDB.open('duelo-de-voces', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('songs', { keyPath: 'id' });
+      r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+    }));
+    const tx = async (mode, fn) => { const d = await open(); return new Promise((ok, ko) => { const t = d.transaction('songs', mode); const req = fn(t.objectStore('songs')); t.oncomplete = () => ok(req && req.result); t.onerror = () => ko(t.error); }); };
+    return { all: () => tx('readonly', st => st.getAll()), put: v => tx('readwrite', st => st.put(v)), del: id => tx('readwrite', st => st.delete(id)) };
+  })();
+  function songFromRecord(r) {
+    const s = parseUltraStar(r.txt);
+    s.id = r.id; s.audioUrl = URL.createObjectURL(r.audio); s.added = r.added || 0;
+    return s;
+  }
+  (async () => {
+    try {
+      const recs = await db.all();
+      recs.sort((a, b) => (b.added || 0) - (a.added || 0));
+      for (const r of recs) { try { custom.push(songFromRecord(r)); } catch {} }
+      if (recs.length) renderSongs();
+    } catch {}
+  })();
+  let delArm = null;
   function renderSongs() {
     const all = [...custom, ...demos];
-    $('#songList').innerHTML = all.map((s, i) => `<button class="song${s === song ? ' sel' : ''}" data-i="${i}"><b>${esc(s.title)}</b><span>${esc(s.artist)}${s.demo ? ' · demo' : ''} · ${Math.round(s.duration)} s</span></button>`).join('');
-    $('#songList').onclick = e => { const b = e.target.closest('.song'); if (!b) return; song = all[+b.dataset.i]; renderSongs(); updateStart(); };
+    $('#songList').innerHTML = all.map((s, i) => `<div class="song${s === song ? ' sel' : ''}" role="button" tabindex="0" data-i="${i}"><b>${esc(s.title)}</b><span>${esc(s.artist)}${s.demo ? ' · demo' : ''} · ${Math.round(s.duration)} s</span>${s.id ? `<button class="del" data-del="${esc(s.id)}" aria-label="Borrar canción">${delArm === s.id ? '¿Borrar?' : '✕'}</button>` : ''}</div>`).join('');
+    $('#songList').onclick = async e => {
+      const d = e.target.closest('[data-del]');
+      if (d) {
+        e.stopPropagation();
+        const id = d.dataset.del;
+        if (delArm !== id) { delArm = id; renderSongs(); return; }
+        delArm = null;
+        const i = custom.findIndex(c => c.id === id);
+        if (i >= 0) { if (custom[i] === song) song = null; custom.splice(i, 1); }
+        try { await db.del(id); } catch {}
+        renderSongs(); updateStart(); toast('Canción borrada');
+        return;
+      }
+      const b = e.target.closest('.song'); if (!b) return;
+      delArm = null; song = all[+b.dataset.i]; renderSongs(); updateStart();
+    };
+    $('#songList').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('song')) { e.preventDefault(); e.target.click(); } };
   }
   $('#fileIn').onchange = async e => {
     const files = [...e.target.files]; e.target.value = '';
@@ -365,11 +406,17 @@ function startHost() {
     const auds = files.filter(f => f.type.startsWith('audio/') || /\.(mp3|m4a|ogg|wav|aac|flac)$/i.test(f.name));
     if (!txt || !auds.length) { toast('Selecciona a la vez el .txt y su archivo de audio'); return; }
     try {
-      const s = parseUltraStar(decodeText(await txt.arrayBuffer()));
-      const aud = auds.find(f => f.name.toLowerCase() === s.audioName.toLowerCase()) || auds[0];
-      s.audioUrl = URL.createObjectURL(aud);
+      const text = decodeText(await txt.arrayBuffer());
+      const s0 = parseUltraStar(text);
+      const aud = auds.find(f => f.name.toLowerCase() === s0.audioName.toLowerCase()) || auds[0];
+      const rec = { id: (s0.artist + ' - ' + s0.title).toLowerCase(), txt: text, audio: aud, added: Date.now() };
+      const s = songFromRecord(rec);
+      const old = custom.findIndex(c => c.id === s.id);
+      if (old >= 0) custom.splice(old, 1);
       custom.unshift(s); song = s; renderSongs(); updateStart();
-      toast('Canción cargada: ' + s.title);
+      let saved = true;
+      try { await db.put(rec); } catch { saved = false; }
+      toast(saved ? `Canción guardada: ${s.title}. Seguirá aquí aunque recargues.` : `Canción cargada: ${s.title} (no se pudo guardar en este navegador)`, 4500);
     } catch (err) { toast(err.message || 'No se pudo leer la canción'); }
   };
   function updateStart() {
