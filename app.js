@@ -168,18 +168,26 @@ function startMicClient(code) {
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && mic) { keepAwake(); if (!conn || !conn.open) connect(); } });
 
+  let rt;
+  const retry = ms => { clearTimeout(rt); rt = setTimeout(() => { if (mic && (!conn || !conn.open)) connect(); }, ms); };
   function connect() {
+    clearTimeout(rt);
     if (peer && !peer.destroyed) peer.destroy();
     status('Conectando…');
-    peer = new Peer(undefined, PEER_OPTS);
+    const me = peer = new Peer(undefined, PEER_OPTS);
     peer.on('open', () => {
       conn = peer.connect(PREFIX + code, { reliable: false, serialization: 'json' });
-      const failT = setTimeout(() => { if (!conn.open) status('No encuentro la pantalla. ¿Código correcto?'); }, 9000);
+      const failT = setTimeout(() => { if (!conn.open) status(`Buscando la pantalla (sala ${code})… Si no conecta, vuelve a escanear el QR.`); }, 9000);
       conn.on('open', () => { clearTimeout(failT); status('Conectado ✔'); conn.send({ t: 'hello', name: $('#nameIn').value.trim() || 'Jugador', cid }); });
       conn.on('data', onMsg);
-      conn.on('close', () => { status('Desconectado. Reintentando…'); setTimeout(() => { if (mic) connect(); }, 1500); });
+      conn.on('close', () => { if (me !== peer) return; status('Desconectado. Reintentando…'); retry(1500); });
     });
-    peer.on('error', e => { status(e.type === 'peer-unavailable' ? 'No encuentro la pantalla. Revisa el código.' : 'Error de conexión: ' + e.type); if (e.type !== 'peer-unavailable') setTimeout(() => { if (mic && (!conn || !conn.open)) connect(); }, 3000); });
+    me.on('error', e => {
+      if (me !== peer) return;
+      status(e.type === 'peer-unavailable' ? `Buscando la pantalla (sala ${code})…` : 'Error de conexión: ' + e.type + '. Reintentando…');
+      // Reintenta solo: así el móvil vuelve a entrar cuando la pantalla se recarga
+      if (me === peer) retry(3000);
+    });
   }
 
   function onMsg(d) {
@@ -233,8 +241,12 @@ function startHost() {
   let localMic = null;
 
   /* --- sala --- */
-  function newRoom() {
-    code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
+  // La sala conserva su código entre recargas, para que los móviles no tengan que volver a escanear.
+  const randomCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
+  function newRoom(tries = 0, keep = '') {
+    const saved = store.get('ddv-room', '');
+    code = keep || (/^[A-Z]{4}$/.test(saved) ? saved : randomCode());
+    store.set('ddv-room', code);
     $('#roomCode').textContent = code;
     const q = new URLSearchParams(LOCAL ? { sala: code, peer: 'local' } : { sala: code });
     const url = location.origin + location.pathname + '?' + q;
@@ -244,7 +256,13 @@ function startHost() {
     peer = new Peer(PREFIX + code, PEER_OPTS);
     peer.on('open', () => $('#netStatus').textContent = 'Listo: escanead el QR con la cámara del móvil.');
     peer.on('error', e => {
-      if (e.type === 'unavailable-id') { peer.destroy(); newRoom(); return; }
+      if (e.type === 'unavailable-id') {
+        // Tras recargar, el servidor tarda unos segundos en liberar el código anterior
+        peer.destroy();
+        if (tries < 10) { $('#netStatus').textContent = `Recuperando la sala ${code}…`; setTimeout(() => newRoom(tries + 1, code), 2000); }
+        else newRoom(0, randomCode());
+        return;
+      }
       $('#netStatus').textContent = 'Problema de conexión (' + e.type + '). Reintentando…';
     });
     peer.on('disconnected', () => { setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 2000); });
