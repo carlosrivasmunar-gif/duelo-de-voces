@@ -427,8 +427,8 @@ function startHost() {
   $('#lat').value = store.get('ddv-lat', '120');
   const latUpd = () => { $('#latV').textContent = $('#lat').value + ' ms'; store.set('ddv-lat', $('#lat').value); };
   $('#lat').oninput = latUpd; latUpd();
-  $('#diff').value = store.get('ddv-diff2', '2'); if (!$('#diff').value) $('#diff').value = '2';
-  $('#diff').onchange = () => store.set('ddv-diff2', $('#diff').value);
+  $('#diff').value = store.get('ddv-diff3', '1.5'); if (!$('#diff').value) $('#diff').value = '1.5';
+  $('#diff').onchange = () => store.set('ddv-diff3', $('#diff').value);
 
   /* --- partida --- */
   let G = null; // estado de la partida
@@ -513,7 +513,7 @@ function startHost() {
       if (!nt || nt.kind === 'f' || m <= 0) return 0;
       if (nt.kind === 'r') return 1;
       const a = Math.abs(fold(m - nt.midi));
-      return a <= G.tol ? 1 : a <= G.tol + 1 ? 0.5 : 0;
+      return a <= G.tol ? 1 : a <= G.tol + 0.5 ? 0.3 : 0;
     };
     let { li, n } = noteAt(t);
     let c = credit(n);
@@ -522,20 +522,22 @@ function startHost() {
       const o = noteAt(t + dtt), oc = credit(o.n);
       if (oc > c) { c = oc; n = o.n; li = o.li; }
     }
-    const hit = c > 0;
+    const hit = c >= 1;
     let disp = null;
     const line = G.song.lines[Math.min(li, G.song.lines.length - 1)];
     if (m > 0) {
       if (n) disp = n.midi + fold(m - n.midi);
       else if (line) { const ce = (line.lo + line.hi) / 2; disp = ce + fold(m - ce); }
     }
-    if (hit && dt > 0) {
+    if (c > 0 && dt > 0) {
       const w = (n.gold ? 2 : 1) * c;
       p.notesPts = Math.min(9000, p.notesPts + 9000 * dt * w / G.song.W);
       p.lineW[li] += dt * w;
+      if (hit) {
       let f = p.fills.get(n); if (!f) { f = []; p.fills.set(n, f); }
       const last = f[f.length - 1];
       if (last && t - dt - last[1] < 0.08) last[1] = t; else f.push([t - dt, t]);
+      }
     }
     p.hit = hit;
     if (p.rLine !== li) { p.trail = []; p.rLine = li; }
