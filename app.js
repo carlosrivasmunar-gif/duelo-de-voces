@@ -168,7 +168,7 @@ function startMicClient(code) {
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && mic) { keepAwake(); if (!conn || !conn.open) connect(); } });
 
-  let rt;
+  let rt, attempts = 0;
   const retry = ms => { clearTimeout(rt); rt = setTimeout(() => { if (mic && (!conn || !conn.open)) connect(); }, ms); };
   function connect() {
     clearTimeout(rt);
@@ -176,9 +176,22 @@ function startMicClient(code) {
     status('Conectando…');
     const me = peer = new Peer(undefined, PEER_OPTS);
     peer.on('open', () => {
+      status(`Conectando con la sala ${code}…`);
+      attempts++;
       conn = peer.connect(PREFIX + code, { reliable: false, serialization: 'json' });
-      const failT = setTimeout(() => { if (!conn.open) status(`Buscando la pantalla (sala ${code})… Si no conecta, vuelve a escanear el QR.`); }, 9000);
-      conn.on('open', () => { clearTimeout(failT); status('Conectado ✔'); conn.send({ t: 'hello', name: $('#nameIn').value.trim() || 'Jugador', cid }); });
+      let ice = '';
+      const pc = conn.peerConnection;
+      if (pc) pc.addEventListener('iceconnectionstatechange', () => {
+        ice = pc.iceConnectionState;
+        if (ice === 'failed') { status('No logro conectar con el portátil por la red. ¿Mismo wifi? ¿VPN o Relay privado activado? Reintentando…'); retry(2000); }
+        else if (!conn.open) status(`Conectando con la pantalla… (red: ${ice})`);
+      });
+      const failT = setTimeout(() => {
+        if (conn.open || me !== peer) return;
+        status(ice ? `La pantalla responde pero la conexión no se abre (red: ${ice}). Intento ${attempts}, reintentando…` : `Buscando la pantalla (sala ${code})… Intento ${attempts}`);
+        retry(500);
+      }, 12000);
+      conn.on('open', () => { clearTimeout(failT); attempts = 0; status('Conectado ✔'); conn.send({ t: 'hello', name: $('#nameIn').value.trim() || 'Jugador', cid }); });
       conn.on('data', onMsg);
       conn.on('close', () => { if (me !== peer) return; status('Desconectado. Reintentando…'); retry(1500); });
     });
