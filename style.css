@@ -90,3 +90,4 @@ label{display:flex;flex-direction:column;gap:4px;color:var(--mute);font-size:15p
 
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 18px;border-radius:12px;z-index:9;max-width:90vw;text-align:center}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.shift{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:15px}.shift button{min-height:40px;padding:6px 10px}

@@ -391,6 +391,7 @@ function startHost() {
     const tol = +$('#diff').value;
     const lat = +$('#lat').value / 1000;
     const pl = song.demo ? demoPlayer(song, $('#guide').value === '1') : filePlayer(song);
+    song.off = +(store.get('ddv-off-' + song.title + '|' + song.artist, '0')) || 0;
     G = { song, tol, lat, pl, paused: false, evalIdx: 0, done: false };
     players.forEach(p => {
       Object.assign(p, { score: 0, notesPts: 0, linePts: 0, lineW: new Float64Array(song.lines.length), fills: new Map(), trail: [], lastT: null, popup: null, hit: false, rLine: -1 });
@@ -415,7 +416,7 @@ function startHost() {
     p.m = m; p.v = v;
     if (!G) { lobbyMeter(p); return; }
     if (G.paused || G.done || !p.lineW) return;
-    const t = G.pl.time() - G.lat;
+    const t = G.pl.time() - G.lat - (G.song.off || 0);
     const dt = p.lastT == null ? 0 : Math.max(0, Math.min(0.1, t - p.lastT));
     p.lastT = t;
     const { li, n } = noteAt(t);
@@ -482,7 +483,7 @@ function startHost() {
   function frame() {
     if (!G) return;
     const now = G.pl.time();
-    const t = now - G.lat;
+    const t = now - G.lat - (G.song.off || 0);
     if (!G.paused) evaluateLines(t);
     // fondo
     cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#0b0f26'; cx.fillRect(0, 0, cv.width, cv.height); cx.restore();
@@ -627,7 +628,24 @@ function startHost() {
   $('#resume').onclick = () => pause(false);
   $('#quit').onclick = () => { if (G) { G.pl.stop(); G = null; } $('#pauseMenu').hidden = true; show('lobby'); renderPlayers(); };
   $('#fsBtn').onclick = () => { const d = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : (d.requestFullscreen || d.webkitRequestFullscreen).call(d))?.catch?.(() => {}); };
-  addEventListener('keydown', e => { if (G && (e.key === 'Escape' || e.key === ' ')) { e.preventDefault(); pause(!G.paused); } });
+  // Desfase de la letra respecto a la música (se guarda por canción)
+  const offKey = s => 'ddv-off-' + s.title + '|' + s.artist;
+  function shiftLyrics(d) {
+    if (!G) return;
+    const s = G.song;
+    s.off = Math.round(((s.off || 0) + d) * 10) / 10;
+    store.set(offKey(s), String(s.off));
+    players.forEach(p => p.lastT = null);
+    while (G.evalIdx > 0 && G.song.lines[G.evalIdx - 1].end + 0.15 > G.pl.time() - G.lat - s.off) G.evalIdx--;
+    toast(s.off === 0 ? 'Letra sin desfase' : `Letra ${s.off > 0 ? 'retrasada' : 'adelantada'} ${Math.abs(s.off).toFixed(1).replace('.', ',')} s`, 1500);
+  }
+  document.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => shiftLyrics(+b.dataset.shift));
+  addEventListener('keydown', e => {
+    if (!G) return;
+    if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); pause(!G.paused); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); shiftLyrics(e.shiftKey ? 1 : 0.1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); shiftLyrics(e.shiftKey ? -1 : -0.1); }
+  });
 
   newRoom();
   renderPlayers();
