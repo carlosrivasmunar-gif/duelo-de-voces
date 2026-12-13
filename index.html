@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1330">
+<title>Duelo de voces</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Portada -->
+<section id="home" class="screen">
+  <div class="brand"><span class="mic-ico"></span><h1>Duelo de voces</h1></div>
+  <p class="lead">Karaoke con puntuación por tono. La tele muestra las barras; los móviles son los micros.</p>
+  <div class="choices">
+    <button id="goHost" class="big">📺 Esta es la pantalla<small>Ábrelo en el ordenador o la tele</small></button>
+    <button id="goMic" class="big alt">🎤 Este es un micro<small>Ábrelo en cada móvil</small></button>
+  </div>
+</section>
+
+<!-- Unirse sin QR -->
+<section id="join" class="screen" hidden>
+  <h2>Conectar micro</h2>
+  <label>Código de la sala<input id="joinCode" maxlength="4" autocomplete="off" autocapitalize="characters" inputmode="text" placeholder="ABCD"></label>
+  <button id="joinGo" class="big">Entrar</button>
+</section>
+
+<!-- Pantalla: sala de espera -->
+<section id="lobby" class="screen" hidden>
+  <div class="lobby-grid">
+    <div class="panel">
+      <h2>1 · Conectad los móviles</h2>
+      <div id="qr" class="qr"></div>
+      <p class="code">Código: <b id="roomCode">····</b></p>
+      <p class="small" id="roomUrl"></p>
+      <p class="small" id="netStatus">Conectando con el servidor…</p>
+      <div id="players" class="players"></div>
+      <button id="localMic" class="ghost">Usar también el micro de este dispositivo</button>
+    </div>
+    <div class="panel">
+      <h2>2 · Elegid canción</h2>
+      <div id="songList" class="songs"></div>
+      <label class="file">➕ Cargar canción propia (.txt de UltraStar + audio)
+        <input id="fileIn" type="file" multiple accept=".txt,audio/*,.mp3,.m4a,.ogg,.wav">
+      </label>
+      <h2>3 · Ajustes</h2>
+      <div class="settings">
+        <label>Dificultad
+          <select id="diff"><option value="2">Fácil</option><option value="1" selected>Normal</option><option value="0.5">Difícil</option></select>
+        </label>
+        <label>Melodía guía (demos)
+          <select id="guide"><option value="1" selected>Sí</option><option value="0">No</option></select>
+        </label>
+        <label>Retraso del micro <span id="latV">120 ms</span>
+          <input id="lat" type="range" min="0" max="400" step="10" value="120">
+        </label>
+      </div>
+      <button id="start" class="big" disabled>¡A cantar!</button>
+      <p class="small" id="startHint">Elegid una canción y conectad al menos un micro.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Pantalla: juego -->
+<section id="game" class="screen" hidden>
+  <canvas id="cv"></canvas>
+  <div class="game-btns">
+    <button id="pauseBtn" class="ghost">⏸ Pausa</button>
+    <button id="fsBtn" class="ghost">⛶</button>
+  </div>
+  <div id="pauseMenu" class="overlay" hidden>
+    <div class="box">
+      <h2>Pausa</h2>
+      <button id="resume" class="big">Continuar</button>
+      <button id="quit" class="ghost">Salir al menú</button>
+    </div>
+  </div>
+</section>
+
+<!-- Pantalla: resultados -->
+<section id="results" class="screen" hidden>
+  <h2 id="resTitle">Resultados</h2>
+  <div id="resList" class="res"></div>
+  <button id="again" class="big">Otra canción</button>
+</section>
+
+<!-- Móvil: micro -->
+<section id="mic" class="screen" hidden>
+  <div id="micTop">
+    <div id="micName">Micro</div>
+    <div id="micStatus">Sin conectar</div>
+  </div>
+  <div id="micSetup">
+    <label>Tu nombre<input id="nameIn" maxlength="14" autocomplete="off" placeholder="Tu nombre"></label>
+    <button id="micGo" class="big">🎤 Activar micro y conectar</button>
+    <p class="small">El navegador te pedirá permiso para usar el micrófono. Mantén la pantalla encendida mientras cantas.</p>
+  </div>
+  <div id="micLive" hidden>
+    <div id="ring"><div id="noteName">–</div><div id="noteHint">canta algo</div></div>
+    <div id="meter"><i id="meterBar"></i></div>
+    <div id="micScore">0</div>
+    <div id="micRating"></div>
+    <label class="sens">Sensibilidad
+      <input id="sens" type="range" min="1" max="10" value="6">
+    </label>
+    <p class="small">Si suma puntos sin cantar, baja la sensibilidad o el volumen de la tele.</p>
+  </div>
+</section>
+
+<div id="toast" hidden></div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="songs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
