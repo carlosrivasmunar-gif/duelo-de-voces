@@ -7,7 +7,7 @@
 <title>Duelo de voces</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 
@@ -68,6 +68,7 @@
 <section id="game" class="screen" hidden>
   <canvas id="cv"></canvas>
   <div class="game-btns">
+    <button id="rewind" class="ghost" title="Volver 10 s atrás (tecla Retroceso)">⏪ 10 s</button>
     <span class="shift">Letra:
       <button class="ghost" data-shift="-1" title="Adelantar 1 s">−1 s</button>
       <button class="ghost" data-shift="-0.1" title="Adelantar 0,1 s">−0,1</button>
@@ -82,6 +83,7 @@
       <h2>Pausa</h2>
       <button id="resume" class="big">Continuar</button>
       <button id="quit" class="ghost">Salir al menú</button>
+      <button id="resetSync" class="ghost">Borrar ajustes de sincronización de esta canción</button>
     </div>
   </div>
 </section>
@@ -103,7 +105,7 @@
     <label>Tu nombre<input id="nameIn" maxlength="14" autocomplete="off" placeholder="Tu nombre"></label>
     <button id="micGo" class="big">🎤 Activar micro y conectar</button>
     <p class="small">El navegador te pedirá permiso para usar el micrófono. Mantén la pantalla encendida mientras cantas.</p>
-    <p class="small">Versión 8</p>
+    <p class="small">Versión 9</p>
   </div>
   <div id="micLive" hidden>
     <div id="ring"><div id="noteName">–</div><div id="noteHint">canta algo</div></div>
@@ -114,15 +116,15 @@
       <input id="sens" type="range" min="1" max="10" value="6">
     </label>
     <p class="small">Si suma puntos sin cantar, baja la sensibilidad o el volumen de la tele.</p>
-    <p class="small">Versión 8</p>
+    <p class="small">Versión 9</p>
   </div>
 </section>
 
 <div id="toast" hidden></div>
 
-<script src="vendor/peerjs.min.js?v=8"></script>
-<script src="vendor/qrcode.js?v=8"></script>
-<script src="songs.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="vendor/peerjs.min.js?v=9"></script>
+<script src="vendor/qrcode.js?v=9"></script>
+<script src="songs.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

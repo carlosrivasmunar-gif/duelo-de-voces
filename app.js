@@ -472,7 +472,7 @@ function startHost() {
   function filePlayer(s) {
     const a = new Audio(s.audioUrl);
     a.play().catch(() => toast('Pulsa la pantalla para empezar el audio'));
-    return { time: () => a.currentTime, pause: () => a.pause(), resume: () => a.play(), stop: () => { a.pause(); a.src = ''; }, ended: () => a.ended, el: a };
+    return { time: () => a.currentTime, pause: () => a.pause(), resume: () => a.play(), stop: () => { a.pause(); a.src = ''; }, ended: () => a.ended, seek: x => { a.currentTime = x; }, el: a };
   }
 
   $('#start').onclick = () => {
@@ -480,7 +480,7 @@ function startHost() {
     const tol = +$('#diff').value;
     const lat = +$('#lat').value / 1000;
     const pl = song.demo ? demoPlayer(song, $('#guide').value === '1') : filePlayer(song);
-    song.off = +(store.get('ddv-off-' + song.title + '|' + song.artist, '0')) || 0;
+    song.anchors = loadAnchors(song);
     G = { song, tol, lat, pl, paused: false, evalIdx: 0, done: false };
     players.forEach(p => {
       Object.assign(p, { score: 0, notesPts: 0, linePts: 0, lineW: new Float64Array(song.lines.length), fills: new Map(), trail: [], lastT: null, popup: null, hit: false, rLine: -1 });
@@ -491,6 +491,19 @@ function startHost() {
     requestAnimationFrame(frame);
   };
 
+  const syncKey = s => 'ddv-sync-' + s.title + '|' + s.artist;
+  function loadAnchors(s) {
+    try { const a = JSON.parse(store.get(syncKey(s), 'null')); if (Array.isArray(a)) return a.filter(x => isFinite(x.at) && isFinite(x.off)); } catch {}
+    const old = +(store.get('ddv-off-' + s.title + '|' + s.artist, '0')) || 0; // ajuste de versiones anteriores
+    return old ? [{ at: 0, off: old }] : [];
+  }
+  function saveAnchors(s) { store.set(syncKey(s), JSON.stringify(s.anchors)); }
+  function offNow() {
+    if (!G || !G.song.anchors) return 0;
+    const now = G.pl.time(); let o = 0;
+    for (const a of G.song.anchors) { if (a.at <= now) o = a.off; else break; }
+    return o;
+  }
   function noteAt(t) {
     const L = G.song.lines;
     for (let i = 0; i < L.length; i++) {
@@ -505,7 +518,7 @@ function startHost() {
     p.m = m; p.v = v;
     if (!G) { lobbyMeter(p); return; }
     if (G.paused || G.done || !p.lineW) return;
-    const t = G.pl.time() - G.lat - (G.song.off || 0);
+    const t = G.pl.time() - G.lat - offNow();
     const dt = p.lastT == null ? 0 : Math.max(0, Math.min(0.1, t - p.lastT));
     p.lastT = t;
     // Crédito por una nota: 1 si está dentro de la tolerancia, 0,5 si se queda cerca
@@ -582,7 +595,7 @@ function startHost() {
   function frame() {
     if (!G) return;
     const now = G.pl.time();
-    const t = now - G.lat - (G.song.off || 0);
+    const t = now - G.lat - offNow();
     if (!G.paused) evaluateLines(t);
     // fondo
     cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#0b0f26'; cx.fillRect(0, 0, cv.width, cv.height); cx.restore();
@@ -596,7 +609,7 @@ function startHost() {
     const tw0 = cx.measureText(s.title).width;
     cx.fillStyle = '#aab0d6'; cx.font = `500 28px ${FONT}`;
     cx.fillText(s.artist, 40 + tw0 + 20, 54);
-    if (s.off) { cx.fillStyle = '#ffc93c'; cx.font = `700 24px ${FONT}`; cx.textAlign = 'center'; cx.fillText(`Desfase letra: ${s.off > 0 ? '+' : ''}${s.off.toFixed(1).replace('.', ',')} s`, VW / 2, 54); cx.textAlign = 'left'; }
+    const so = offNow(); if (so) { cx.fillStyle = '#ffc93c'; cx.font = `700 24px ${FONT}`; cx.textAlign = 'center'; cx.fillText(`Desfase letra: ${so > 0 ? '+' : ''}${so.toFixed(1).replace('.', ',')} s`, VW / 2, 54); cx.textAlign = 'left'; }
     const prog = Math.max(0, Math.min(1, now / s.duration));
     rr(40, 88, VW - 80, 8, 4); cx.fillStyle = 'rgba(255,255,255,.12)'; cx.fill();
     rr(40, 88, (VW - 80) * prog, 8, 4); cx.fillStyle = '#ffc93c'; cx.fill();
@@ -728,23 +741,37 @@ function startHost() {
   $('#resume').onclick = () => pause(false);
   $('#quit').onclick = () => { if (G) { G.pl.stop(); G = null; } $('#pauseMenu').hidden = true; show('lobby'); renderPlayers(); };
   $('#fsBtn').onclick = () => { const d = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : (d.requestFullscreen || d.webkitRequestFullscreen).call(d))?.catch?.(() => {}); };
-  // Desfase de la letra respecto a la música (se guarda por canción)
-  const offKey = s => 'ddv-off-' + s.title + '|' + s.artist;
+  // Sincronización de la letra: puntos de ajuste guardados por canción.
+  // Cada ajuste vale desde el momento de la canción en que se hizo hasta el siguiente ajuste,
+  // así se puede corregir un desfase que aparece a mitad de canción sin estropear el principio.
   function shiftLyrics(d) {
     if (!G) return;
-    const s = G.song;
-    s.off = Math.round(((s.off || 0) + d) * 10) / 10;
-    store.set(offKey(s), String(s.off));
+    const s = G.song, now = G.pl.time();
+    const nv = Math.round((offNow() + d) * 10) / 10;
+    const near = s.anchors.find(a => Math.abs(a.at - now) < 4);
+    if (near) near.off = nv; else { s.anchors.push({ at: Math.max(0, Math.round(now * 10) / 10), off: nv }); s.anchors.sort((a, b) => a.at - b.at); }
+    saveAnchors(s);
     players.forEach(p => p.lastT = null);
-    while (G.evalIdx > 0 && G.song.lines[G.evalIdx - 1].end + 0.15 > G.pl.time() - G.lat - s.off) G.evalIdx--;
-    toast(s.off === 0 ? 'Letra sin desfase' : `Letra ${s.off > 0 ? 'retrasada' : 'adelantada'} ${Math.abs(s.off).toFixed(1).replace('.', ',')} s`, 1500);
+    toast(nv === 0 ? 'Letra sin desfase desde aquí' : `Letra ${nv > 0 ? 'retrasada' : 'adelantada'} ${Math.abs(nv).toFixed(1).replace('.', ',')} s desde aquí`, 1500);
   }
+  $('#rewind').onclick = () => rewind();
+  function rewind() {
+    if (!G || !G.pl.seek) return;
+    G.pl.seek(Math.max(0, G.pl.time() - 10));
+    players.forEach(p => { p.lastT = null; p.trail = []; });
+  }
+  $('#resetSync').onclick = () => {
+    if (!G) return;
+    G.song.anchors = []; saveAnchors(G.song);
+    toast('Sincronización borrada: la letra vuelve a ir según el archivo .txt', 2500);
+  };
   document.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => shiftLyrics(+b.dataset.shift));
   addEventListener('keydown', e => {
     if (!G) return;
     if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); pause(!G.paused); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); shiftLyrics(e.shiftKey ? 1 : 0.1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); shiftLyrics(e.shiftKey ? -1 : -0.1); }
+    else if (e.key === 'Backspace') { e.preventDefault(); rewind(); }
   });
 
   newRoom();
