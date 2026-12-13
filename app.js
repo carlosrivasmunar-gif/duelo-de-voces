@@ -497,6 +497,7 @@ function startHost() {
     const tw0 = cx.measureText(s.title).width;
     cx.fillStyle = '#aab0d6'; cx.font = `500 28px ${FONT}`;
     cx.fillText(s.artist, 40 + tw0 + 20, 54);
+    if (s.off) { cx.fillStyle = '#ffc93c'; cx.font = `700 24px ${FONT}`; cx.textAlign = 'center'; cx.fillText(`Desfase letra: ${s.off > 0 ? '+' : ''}${s.off.toFixed(1).replace('.', ',')} s`, VW / 2, 54); cx.textAlign = 'left'; }
     const prog = Math.max(0, Math.min(1, now / s.duration));
     rr(40, 88, VW - 80, 8, 4); cx.fillStyle = 'rgba(255,255,255,.12)'; cx.fill();
     rr(40, 88, (VW - 80) * prog, 8, 4); cx.fillStyle = '#ffc93c'; cx.fill();
@@ -597,7 +598,7 @@ function startHost() {
     if (t < first - 0.2) {
       const left = first - t;
       cx.textAlign = 'center'; cx.fillStyle = '#ffc93c'; cx.font = `800 120px ${FONT}`;
-      cx.fillText(left <= 3 ? String(Math.ceil(left)) : '¡Preparaos!', VW / 2, 460);
+      cx.fillText(left <= 3 ? String(Math.ceil(left)) : `Empieza en ${Math.ceil(left)} s`, VW / 2, 460);
     }
 
     if (G.paused) { requestAnimationFrame(frame); return; }
